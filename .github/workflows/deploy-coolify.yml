@@ -1,0 +1,35 @@
+name: Deploy to Coolify
+
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+
+jobs:
+  deploy:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+    steps:
+      # El webhook despliega la rama configurada en Coolify salvo que se fije el commit
+      - name: Pin release commit
+        run: |
+          base="${COOLIFY_WEBHOOK%%/deploy*}"
+          uuid="${COOLIFY_WEBHOOK#*uuid=}"; uuid="${uuid%%&*}"
+          curl --fail-with-body -sS -X PATCH "$base/applications/$uuid" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"git_commit_sha\":\"$GITHUB_SHA\"}"
+
+      - name: Deploy
+        run: |
+          curl --fail-with-body -sS -X POST "$COOLIFY_WEBHOOK" \
+            -H "Authorization: Bearer $COOLIFY_TOKEN"
